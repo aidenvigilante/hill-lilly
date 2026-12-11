@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>Hill Lily</title>
 <style>
   html, body {
@@ -10,8 +11,14 @@
     padding: 0;
     width: 100%;
     height: 100%;
+    height: 100dvh;
     background: #000;
     overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
   canvas {
     position: fixed;
@@ -20,6 +27,7 @@
     height: 100%;
     display: block;
     cursor: pointer;
+    touch-action: manipulation;
   }
 </style>
 </head>
@@ -27,11 +35,22 @@
 <canvas id="gl"></canvas>
 <script>
 (() => {
+  const isMobile =
+    window.matchMedia('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const cores = navigator.hardwareConcurrency || 4;
+  const qualityScale = isMobile ? (cores <= 4 ? 0.34 : 0.44) : 1.0;
+  const ptSizeBoost = isMobile ? 1.24 : 1.0;
+  const maxDpr = isMobile ? 1.5 : 2;
+
   const cv = document.getElementById('gl');
   const gl = cv.getContext('webgl', {
-    antialias: true,
+    antialias: !isMobile,
     alpha: false,
-    preserveDrawingBuffer: true
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'high-performance'
   });
   if (!gl) {
     document.body.innerHTML = '<p style="color:#fff;font-family:sans-serif;padding:2rem">WebGL is required.</p>';
@@ -136,7 +155,7 @@
         const ndl = clamp(dot3(n, LIGHT) * 0.5 + 0.5, 0, 1);
         const shade = 0.56 + 0.65 * ndl;
         const col = mul3(baseCol, shade * rnd(0.90, 1.12));
-        pushPt(pos, col, add3(mul3(n, 0.6), mul3(randDir(), 0.4)), yOrder(pos[1], 0.03), rnd(1.8, 2.8));
+        pushPt(pos, col, add3(mul3(n, 0.6), mul3(randDir(), 0.4)), yOrder(pos[1], 0.03), rnd(1.8, 2.8) * ptSizeBoost);
 
         if (rand() < hairChance) {
           const hLen = rnd(0.012, 0.026);
@@ -151,7 +170,7 @@
   // Build a lance-shaped lily leaf
   function buildLeaf(origin, axis, length, width, droop, arch) {
     const F = makeFrame(origin, axis);
-    const count = 1600;
+    const count = Math.round(1600 * qualityScale);
     const cBase = [0.20, 0.30, 0.17];
     const cMid = [0.28, 0.40, 0.23];
     const cTip = [0.35, 0.46, 0.27];
@@ -179,7 +198,7 @@
       col = mul3(col, 0.68 + 0.72 * ndl + midrib + edgeGlow);
       col = mul3(col, rnd(0.90, 1.12));
 
-      pushPt(pos, col, add3(mul3(N, 0.5), mul3(randDir(), 0.5)), yOrder(pos[1], 0.035), rnd(1.8, 2.8));
+      pushPt(pos, col, add3(mul3(N, 0.5), mul3(randDir(), 0.5)), yOrder(pos[1], 0.035), rnd(1.8, 2.8) * ptSizeBoost);
 
       if (rand() < 0.07) {
         const p2 = add3(pos, mul3(norm3(add3(N, randDir())), rnd(0.008, 0.018)));
@@ -204,7 +223,7 @@
       const pWid = scale * (isOuter ? 0.092 : 0.102) * rnd(0.95, 1.05);
       const openAngle = isOuter ? 0.78 : 0.70;
       const curlBack = isOuter ? 0.92 : 0.80;
-      const ptsPerPetal = 5000;
+      const ptsPerPetal = Math.round(5000 * qualityScale);
 
       for (let i = 0; i < ptsPerPetal; i++) {
         const u = Math.pow(rand(), 0.85); // 0 = throat, 1 = tip
@@ -265,7 +284,7 @@
         col = mul3(col, lightFactor * ao * rnd(0.92, 1.08));
 
         const ord = yOrder(pos[1], 0.04);
-        pushPt(pos, col, add3(mul3(N, 0.65), mul3(randDir(), 0.35)), ord, rnd(2.2, 3.6));
+        pushPt(pos, col, add3(mul3(N, 0.65), mul3(randDir(), 0.35)), ord, rnd(2.2, 3.6) * ptSizeBoost);
 
         if (rand() < 0.055) {
           const hLen = rnd(0.008, 0.018) * scale;
@@ -281,7 +300,8 @@
       const ca = Math.cos(az);
       const sa = Math.sin(az);
       const sLen = scale * 0.22;
-      const filSteps = 26;
+      const filSteps = Math.max(12, Math.round(26 * Math.max(0.6, qualityScale)));
+      const filPts = Math.max(2, Math.round(4 * qualityScale));
 
       for (let i = 0; i <= filSteps; i++) {
         const t = i / filSteps;
@@ -289,10 +309,10 @@
         const z = sLen * t;
         const p = F.pt([r * ca, r * sa, z]);
         const c = mix3([0.62, 0.72, 0.42], [0.92, 0.90, 0.78], t);
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < filPts; k++) {
           const jit = mul3(randDir(), 0.0022 * scale);
           const pos = add3(p, jit);
-          pushPt(pos, mul3(c, rnd(0.85, 1.1)), randDir(), yOrder(pos[1], 0.03), rnd(1.2, 1.9));
+          pushPt(pos, mul3(c, rnd(0.85, 1.1)), randDir(), yOrder(pos[1], 0.03), rnd(1.2, 1.9) * ptSizeBoost);
         }
       }
 
@@ -304,7 +324,8 @@
       ];
       const aTilt = [ca * 0.4 - sa * 0.7, sa * 0.4 + ca * 0.7, 0.35];
       const aDir = norm3(aTilt);
-      for (let i = 0; i < 95; i++) {
+      const antherCount = Math.max(40, Math.round(95 * qualityScale));
+      for (let i = 0; i < antherCount; i++) {
         const t = rnd(-1, 1);
         const rad = Math.sqrt(Math.max(0, 1 - t * t)) * 0.007 * scale;
         const ang = rand() * Math.PI * 2;
@@ -319,18 +340,19 @@
         );
         const pos = F.pt(localP);
         const col = mix3([0.52, 0.24, 0.12], [0.85, 0.48, 0.20], rand());
-        pushPt(pos, col, randDir(), yOrder(pos[1], 0.03), rnd(1.5, 2.4));
+        pushPt(pos, col, randDir(), yOrder(pos[1], 0.03), rnd(1.5, 2.4) * ptSizeBoost);
       }
     }
 
     // Central pistil
     const pLen = scale * 0.25;
-    for (let i = 0; i < 80; i++) {
+    const pistilCount = Math.max(36, Math.round(80 * qualityScale));
+    for (let i = 0; i < pistilCount; i++) {
       const t = rand();
       const r = 0.008 * scale * Math.sin(t * 2.2);
       const pos = F.pt([r * 0.5, r * 0.5, pLen * t]);
       const col = t > 0.88 ? [0.58, 0.72, 0.36] : [0.76, 0.84, 0.52];
-      pushPt(pos, mul3(col, rnd(0.85, 1.12)), randDir(), yOrder(pos[1], 0.03), rnd(1.3, 2.1));
+      pushPt(pos, mul3(col, rnd(0.85, 1.12)), randDir(), yOrder(pos[1], 0.03), rnd(1.3, 2.1) * ptSizeBoost);
     }
   }
 
@@ -341,7 +363,16 @@
     mix(-0.90, 0.16, t),
     0.02 * Math.sin(t * Math.PI)
   ];
-  buildStem(mainStemFn, 140, 0.020, 0.013, [0.16, 0.23, 0.14], [0.24, 0.34, 0.19], 26, 0.16);
+  buildStem(
+    mainStemFn,
+    Math.round(140 * Math.max(0.65, qualityScale)),
+    0.020,
+    0.013,
+    [0.16, 0.23, 0.14],
+    [0.24, 0.34, 0.19],
+    Math.max(10, Math.round(26 * qualityScale)),
+    0.16
+  );
 
   // Leaves radiating along the stem
   const leafSpecs = [
@@ -388,7 +419,16 @@
       mix(p0[1], p1[1], t) + 0.03 * Math.sin(t * Math.PI),
       mix(p0[2], p1[2], t)
     ];
-    buildStem(pedicelFn, 36, 0.011, 0.008, [0.22, 0.32, 0.18], [0.30, 0.40, 0.22], 14, 0.10);
+    buildStem(
+      pedicelFn,
+      Math.round(36 * Math.max(0.65, qualityScale)),
+      0.011,
+      0.008,
+      [0.22, 0.32, 0.18],
+      [0.30, 0.40, 0.22],
+      Math.max(6, Math.round(14 * qualityScale)),
+      0.10
+    );
     buildLilyHead(b.head, b.axis, b.scale, b.roll, 6);
   }
 
@@ -517,47 +557,104 @@
   gl.bindBuffer(gl.ARRAY_BUFFER, hairBuf);
   gl.bufferData(gl.ARRAY_BUFFER, hairData, gl.STATIC_DRAW);
 
-  function bindAttribs(prog, buf) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    const FSIZE = 4;
-    const strideBytes = STRIDE * FSIZE;
+  function getProgramInfo(prog) {
     const attrs = [
       ['aPos', 3, 0],
       ['aCol', 3, 3],
       ['aDir', 3, 6],
       ['aOrder', 1, 9],
       ['aSize', 1, 10]
-    ];
-    for (const [name, size, offset] of attrs) {
-      const loc = gl.getAttribLocation(prog, name);
-      if (loc >= 0) {
-        gl.enableVertexAttribArray(loc);
-        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, strideBytes, offset * FSIZE);
-      }
+    ]
+      .map(([name, size, offset]) => ({
+        loc: gl.getAttribLocation(prog, name),
+        size,
+        offset
+      }))
+      .filter(a => a.loc >= 0);
+
+    return {
+      prog,
+      attrs,
+      uProgress: gl.getUniformLocation(prog, 'uProgress'),
+      uTime: gl.getUniformLocation(prog, 'uTime'),
+      uScale: gl.getUniformLocation(prog, 'uScale'),
+      uDpr: gl.getUniformLocation(prog, 'uDpr')
+    };
+  }
+
+  const lineInfo = getProgramInfo(progLine);
+  const ptInfo = getProgramInfo(progPt);
+  const vaoExt = gl.getExtension('OES_vertex_array_object');
+
+  function bindAttribs(info, buf) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    const FSIZE = 4;
+    const strideBytes = STRIDE * FSIZE;
+    for (const { loc, size, offset } of info.attrs) {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, strideBytes, offset * FSIZE);
     }
   }
 
+  function createVao(info, buf) {
+    if (!vaoExt) return null;
+    const vao = vaoExt.createVertexArrayOES();
+    vaoExt.bindVertexArrayOES(vao);
+    bindAttribs(info, buf);
+    vaoExt.bindVertexArrayOES(null);
+    return vao;
+  }
+
+  const hairVao = createVao(lineInfo, hairBuf);
+  const ptVao = createVao(ptInfo, ptBuf);
+
   let startTime = performance.now();
+  let pausedAt = null;
+  let rafId = 0;
   const GROW_DURATION = 9.0; // seconds to fully assemble
 
   function replay() {
     startTime = performance.now();
+    pausedAt = null;
   }
   cv.addEventListener('click', replay);
   window.addEventListener('keydown', e => {
     if (e.code === 'Space' || e.key === 'r' || e.key === 'R') replay();
   });
 
+  let currentDpr = 1;
+  let scaleX = 2.45;
+  let scaleY = 2.45;
+
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.floor(cv.clientWidth * dpr);
-    const h = Math.floor(cv.clientHeight * dpr);
+    currentDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const cw = cv.clientWidth || window.innerWidth;
+    const ch = cv.clientHeight || window.innerHeight;
+    const w = Math.max(1, Math.floor(cw * currentDpr));
+    const h = Math.max(1, Math.floor(ch * currentDpr));
     if (cv.width !== w || cv.height !== h) {
       cv.width = w;
       cv.height = h;
     }
     gl.viewport(0, 0, cv.width, cv.height);
-    return dpr;
+
+    const aspect = cv.width / Math.max(1, cv.height);
+    const baseZoom = 2.45;
+    if (aspect >= 1) {
+      scaleX = baseZoom / aspect;
+      scaleY = baseZoom;
+    } else {
+      const effAspect = Math.max(aspect, 0.68);
+      scaleX = baseZoom / effAspect;
+      scaleY = scaleX * aspect;
+    }
+  }
+
+  resize();
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('orientationchange', () => setTimeout(resize, 120), { passive: true });
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(resize).observe(cv);
   }
 
   gl.enable(gl.BLEND);
@@ -565,40 +662,67 @@
   gl.disable(gl.DEPTH_TEST);
 
   function render(now) {
-    const dpr = resize();
+    if (document.hidden) {
+      rafId = 0;
+      return;
+    }
+
     const elapsed = (now - startTime) * 0.001;
     const progress = clamp(elapsed / GROW_DURATION, 0, 1) * 1.18;
+    const pointDpr = currentDpr * (scaleY < 2.45 ? Math.max(0.8, scaleY / 2.45) : 1.0);
 
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    const aspect = cv.width / Math.max(1, cv.height);
-    const baseZoom = 2.45;
-    const scaleX = aspect >= 1 ? baseZoom / aspect : baseZoom;
-    const scaleY = aspect >= 1 ? baseZoom : baseZoom * aspect;
-
     // 1. Draw fine hair streaks
-    gl.useProgram(progLine);
-    bindAttribs(progLine, hairBuf);
-    gl.uniform1f(gl.getUniformLocation(progLine, 'uProgress'), progress);
-    gl.uniform1f(gl.getUniformLocation(progLine, 'uTime'), elapsed);
-    gl.uniform2f(gl.getUniformLocation(progLine, 'uScale'), scaleX, scaleY);
-    gl.uniform1f(gl.getUniformLocation(progLine, 'uDpr'), dpr);
+    gl.useProgram(lineInfo.prog);
+    if (hairVao) {
+      vaoExt.bindVertexArrayOES(hairVao);
+    } else {
+      bindAttribs(lineInfo, hairBuf);
+    }
+    gl.uniform1f(lineInfo.uProgress, progress);
+    gl.uniform1f(lineInfo.uTime, elapsed);
+    gl.uniform2f(lineInfo.uScale, scaleX, scaleY);
+    gl.uniform1f(lineInfo.uDpr, pointDpr);
     gl.drawArrays(gl.LINES, 0, hairVertCount);
 
     // 2. Draw main flower particles
-    gl.useProgram(progPt);
-    bindAttribs(progPt, ptBuf);
-    gl.uniform1f(gl.getUniformLocation(progPt, 'uProgress'), progress);
-    gl.uniform1f(gl.getUniformLocation(progPt, 'uTime'), elapsed);
-    gl.uniform2f(gl.getUniformLocation(progPt, 'uScale'), scaleX, scaleY);
-    gl.uniform1f(gl.getUniformLocation(progPt, 'uDpr'), dpr);
+    gl.useProgram(ptInfo.prog);
+    if (ptVao) {
+      vaoExt.bindVertexArrayOES(ptVao);
+    } else {
+      bindAttribs(ptInfo, ptBuf);
+    }
+    gl.uniform1f(ptInfo.uProgress, progress);
+    gl.uniform1f(ptInfo.uTime, elapsed);
+    gl.uniform2f(ptInfo.uScale, scaleX, scaleY);
+    gl.uniform1f(ptInfo.uDpr, pointDpr);
     gl.drawArrays(gl.POINTS, 0, ptCount);
 
-    requestAnimationFrame(render);
+    if (vaoExt) vaoExt.bindVertexArrayOES(null);
+    rafId = requestAnimationFrame(render);
   }
 
-  requestAnimationFrame(render);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pausedAt = performance.now();
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else {
+      if (pausedAt !== null) {
+        startTime += performance.now() - pausedAt;
+        pausedAt = null;
+      }
+      if (!rafId) {
+        rafId = requestAnimationFrame(render);
+      }
+    }
+  });
+
+  rafId = requestAnimationFrame(render);
 })();
 </script>
 </body>
